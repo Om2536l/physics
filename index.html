@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Power Budgeting & Charging Pad Simulator</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --bg-dark: #050505;
+            --panel-bg: #0f1115;
+            --panel-border: #1f2229;
+            --text-main: #f8fafc;
+            --text-muted: #64748b;
+            --accent-primary: #0ea5e9; 
+            --accent-watch: #f43f5e;   
+            --accent-buds: #10b981;    
+            --urgent-color: #fbbf24;
+            --power-color: #f59e0b;
+            --danger: #ef4444;
+            --cell-empty: #13161c;
+            --cell-border: #1c2029;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh; 
+            display: flex;
+            flex-direction: column;
+            padding: 1.5rem;
+            overflow-x: hidden; 
+        }
+
+        header { text-align: center; margin-bottom: 1.5rem; flex-shrink: 0; }
+        header h1 {
+            font-size: 2rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #38bdf8, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -1px;
+            margin-bottom: 0.2rem;
+        }
+        header p { color: var(--text-muted); font-size: 1rem; }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 280px 1fr 380px; 
+            gap: 1.5rem;
+            min-height: calc(100vh - 100px); 
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 20px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* --- LEFT PANEL: CONTROLS --- */
+        .controls { display: flex; flex-direction: column; gap: 0.8rem; margin-bottom: 2rem; }
+        .btn {
+            background: #15181e; border: 1px solid var(--panel-border); color: var(--text-main);
+            padding: 0.8rem 1rem; border-radius: 10px; font-family: inherit; font-size: 0.95rem;
+            font-weight: 600; cursor: pointer; transition: all 0.2s ease;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .btn:hover { background: #1c2029; transform: translateY(-2px); }
+        .btn:active { transform: translateY(0); }
+        .btn-add-phone { border-left: 4px solid var(--accent-primary); }
+        .btn-add-watch { border-left: 4px solid var(--accent-watch); }
+        .btn-add-earbuds { border-left: 4px solid var(--accent-buds); }
+        .btn-clear { border-left: 4px solid var(--danger); margin-top: 1rem; }
+
+        .system-stats {
+            margin-top: auto; background: #0a0b0e; border-radius: 12px;
+            padding: 1rem; border: 1px solid var(--panel-border);
+        }
+        .stat-row {
+            display: flex; justify-content: space-between; margin-bottom: 0.8rem;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; align-items: center;
+        }
+        .stat-row:last-child { margin-bottom: 0; }
+        .stat-val { font-weight: 700; font-size: 1.1rem; }
+        
+        .status-badge {
+            padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: bold;
+            text-align: center; width: 100%; transition: all 0.3s;
+        }
+        .status-optimal { background: rgba(16, 185, 129, 0.2); color: var(--accent-buds); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .status-priority { background: rgba(239, 68, 68, 0.2); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); animation: pulse-danger 1.5s infinite alternate; }
+        .status-urgent { background: rgba(251, 191, 36, 0.2); color: var(--urgent-color); border: 1px solid rgba(251, 191, 36, 0.3); }
+
+        /* --- CENTER PANEL: GRID --- */
+        .center-panel {
+            padding: 1rem; align-items: center; justify-content: center;
+            background: radial-gradient(circle at center, #11141a, #050505); min-height: 500px;
+        }
+        .grid-wrapper {
+            position: relative; width: 100%; max-width: 600px; aspect-ratio: 1;
+            background: #0a0b0e; border: 2px solid #1f2229; border-radius: 20px; padding: 10px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8) inset, 0 10px 30px rgba(0,0,0,0.5); margin: 0 auto;
+        }
+        .charging-grid {
+            display: grid; grid-template-columns: repeat(16, 1fr); grid-template-rows: repeat(16, 1fr);
+            gap: 3px; width: 100%; height: 100%; position: relative;
+        }
+        .cell { background: var(--cell-empty); border-radius: 3px; border: 1px solid var(--cell-border); transition: all 0.3s ease; }
+
+        .cell.active-phone { background: rgba(14, 165, 233, 0.25); border-color: var(--accent-primary); box-shadow: 0 0 10px rgba(14, 165, 233, 0.5); }
+        .cell.active-watch { background: rgba(244, 63, 94, 0.25); border-color: var(--accent-watch); box-shadow: 0 0 10px rgba(244, 63, 94, 0.5); }
+        .cell.active-earbuds { background: rgba(16, 185, 129, 0.25); border-color: var(--accent-buds); box-shadow: 0 0 10px rgba(16, 185, 129, 0.5); }
+        .cell.drag-over { background: rgba(255, 255, 255, 0.1); border-color: #fff; }
+
+        /* Overlays */
+        .device-overlay {
+            position: absolute; background: rgba(10, 11, 14, 0.85); backdrop-filter: blur(4px);
+            border: 1px solid; border-radius: 12px; padding: 6px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 10;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6); transition: opacity 0.3s, transform 0.1s;
+            cursor: grab; /* Drag indicator */
+        }
+        .device-overlay:active { cursor: grabbing; transform: scale(0.98); opacity: 0.8; }
+        .device-overlay.urgent-mode {
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.6);
+            border-width: 2px; border-color: var(--urgent-color) !important;
+            animation: pulse-urgent 2s infinite alternate;
+        }
+
+        .overlay-name { font-size: 0.75rem; font-weight: bold; margin-bottom: 2px; text-align: center;}
+        .overlay-data { font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; font-weight: 700; color: #fff;}
+        .overlay-power { color: var(--power-color); font-size: 0.8rem; margin-top: 1px;}
+        .overlay-temp { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; display: flex; align-items: center; gap: 2px;}
+        .temp-hot { color: var(--danger); font-weight: bold; }
+
+        /* --- RIGHT PANEL: LOGS & DEVICES --- */
+        .right-panel { padding: 1rem 0; }
+        .right-header { padding: 0 1.5rem; margin-bottom: 1rem; }
+
+        .log-area {
+            flex: 1; overflow-y: auto; padding: 0 1.5rem; display: flex; flex-direction: column; gap: 8px; min-height: 200px;
+        }
+        .log-area::-webkit-scrollbar { width: 6px; }
+        .log-area::-webkit-scrollbar-track { background: var(--panel-bg); }
+        .log-area::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+        .log-entry {
+            background: #13161c; border: 1px solid var(--panel-border); border-left: 3px solid #333;
+            padding: 10px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;
+            line-height: 1.4; animation: slide-in 0.3s ease-out; flex-shrink: 0; 
+        }
+        .log-time { color: var(--text-muted); margin-right: 8px; }
+        .log-success { border-left-color: var(--accent-buds); }
+        .log-warning { border-left-color: var(--power-color); }
+        .log-danger { border-left-color: var(--danger); }
+        .log-urgent { border-left-color: var(--urgent-color); background: rgba(251, 191, 36, 0.05); }
+        .log-info { border-left-color: var(--accent-primary); }
+
+        .device-summary-list {
+            margin-top: 15px; padding: 1.5rem 1.5rem 0 1.5rem; border-top: 1px solid var(--panel-border);
+            display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto;
+        }
+
+        .dev-mini-bar {
+            display: flex; align-items: center; gap: 8px; font-size: 0.8rem; background: #13161c;
+            padding: 8px; border-radius: 8px; border: 1px solid var(--cell-border);
+        }
+        .mini-name { width: 50px; font-weight: bold; font-size: 0.75rem; }
+        .mini-track { flex: 1; height: 6px; background: #222; border-radius: 3px; overflow: hidden; position: relative;}
+        .mini-fill { height: 100%; transition: width 0.3s; }
+        .mini-watts { width: 40px; text-align: right; font-family: monospace; color: var(--power-color); font-size: 0.75rem; }
+        
+        /* Urgent Toggle Button */
+        .btn-urgent {
+            background: transparent; border: 1px solid #333; color: var(--text-muted);
+            border-radius: 4px; padding: 2px 6px; font-size: 0.65rem; cursor: pointer; transition: all 0.2s;
+        }
+        .btn-urgent:hover { border-color: var(--urgent-color); color: var(--urgent-color); }
+        .btn-urgent.active { background: rgba(251, 191, 36, 0.2); border-color: var(--urgent-color); color: var(--urgent-color); font-weight: bold;}
+
+        @keyframes slide-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse-danger { from { box-shadow: 0 0 5px rgba(239, 68, 68, 0.2); } to { box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); } }
+        @keyframes pulse-urgent { from { box-shadow: 0 0 5px rgba(251, 191, 36, 0.3); } to { box-shadow: 0 0 20px rgba(251, 191, 36, 0.7); } }
+
+        @media (max-width: 1200px) { .dashboard { grid-template-columns: 1fr; } .grid-wrapper { max-width: 450px; } }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Smart AI Charging Pad Simulation</h1>
+        <p>Featuring Drag & Drop, Urgent Overrides, and AI Thermal Management</p>
+    </header>
+
+    <div class="dashboard">
+        
+        <!-- LEFT PANEL -->
+        <div class="panel">
+            <h2><span style="color:var(--accent-primary)">⚡</span> Add Devices</h2>
+            <div class="controls">
+                <button class="btn btn-add-phone" onclick="addDevice('phone')"><span>📱 Smartphone</span> <span style="color:var(--text-muted); font-size:0.8rem">Max 25W</span></button>
+                <button class="btn btn-add-watch" onclick="addDevice('watch')"><span>⌚ Smartwatch</span> <span style="color:var(--text-muted); font-size:0.8rem">Max 5W</span></button>
+                <button class="btn btn-add-earbuds" onclick="addDevice('earbuds')"><span>🎧 Earbuds</span> <span style="color:var(--text-muted); font-size:0.8rem">Max 5W</span></button>
+                <button class="btn btn-clear" onclick="clearGrid()"><span>🗑️ Clear Pad</span></button>
+            </div>
+
+            <div class="system-stats">
+                <div class="stat-row"><span style="color:var(--text-muted)">Pad Capacity:</span><span class="stat-val" style="color:var(--text-main)">30.0 W</span></div>
+                <div class="stat-row"><span style="color:var(--text-muted)">Raw Demand:</span><span class="stat-val" id="sys-demand" style="color:#94a3b8">0.0 W</span></div>
+                <div class="stat-row" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #333;">
+                    <span style="color:var(--text-muted)">AI Output:</span><span class="stat-val" id="sys-allocated" style="color:var(--power-color)">0.0 W</span>
+                </div>
+                <div class="stat-row" style="margin-top: 15px; flex-direction: column; align-items: flex-start; gap: 8px;">
+                    <span style="color:var(--text-muted)">AI State:</span>
+                    <div class="status-badge status-optimal" id="ai-status">Optimal (No Bottleneck)</div>
+                </div>
+            </div>
+            
+            <p style="margin-top:20px; font-size:0.75rem; color:var(--text-muted); line-height:1.5;">
+                <strong>New Features:</strong><br>
+                1. <strong>Drag & Drop:</strong> Click and drag a device on the grid to move it.<br>
+                2. <strong>Urgent Mode:</strong> Toggle "🚀 Urgent" to force AI to bypass battery logic and prioritize that device.<br>
+                3. <strong>Thermal Throttling:</strong> Devices charging at max speed heat up. At 45°C, AI throttles them to 5W to prevent damage.
+            </p>
+        </div>
+
+        <!-- CENTER PANEL -->
+        <div class="panel center-panel">
+            <h2 style="align-self: flex-start; margin-bottom: 20px;">Grid (Drag to move)</h2>
+            <div class="grid-wrapper">
+                <!-- Drop target -->
+                <div class="charging-grid" id="grid" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                    <!-- 16x16 grid cells generated via JS -->
+                </div>
+                <div id="overlays-container"></div>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="panel right-panel">
+            <h2 class="right-header"><span style="color:#8b5cf6">⎔</span> Live AI Decision Log</h2>
+            <div class="log-area" id="log-container">
+                <div class="log-entry log-success"><span class="log-time">System</span><span>Grid Online. Max capacity 30W.</span></div>
+            </div>
+            <div class="device-summary-list" id="mini-list"></div>
+        </div>
+
+    </div>
+
+    <script>
+        const GRID_SIZE = 16;
+        const TOTAL_SYSTEM_POWER = 30.0;
+        
+        const gridElement = document.getElementById('grid');
+        const overlaysContainer = document.getElementById('overlays-container');
+        const logContainer = document.getElementById('log-container');
+        const miniList = document.getElementById('mini-list');
+        
+        let devices = [];
+        let deviceCounter = 1;
+        let lastAiState = "optimal"; 
+
+        const PROFILES = {
+            'phone': { name: 'Phone', w: 4, h: 7, maxW: 25, colorClass: 'active-phone', colorHex: 'var(--accent-primary)' },
+            'watch': { name: 'Watch', w: 3, h: 3, maxW: 5, colorClass: 'active-watch', colorHex: 'var(--accent-watch)' },
+            'earbuds': { name: 'Earbuds', w: 4, h: 4, maxW: 5, colorClass: 'active-earbuds', colorHex: 'var(--accent-buds)' }
+        };
+
+        function initGrid() {
+            gridElement.innerHTML = '';
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.id = `cell-${i}`;
+                gridElement.appendChild(cell);
+            }
+        }
+
+        function addLog(message, type = 'info') {
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+            entry.innerHTML = `<span class="log-time">[${timeStr}]</span> ${message}`;
+            logContainer.appendChild(entry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        function checkOverlap(x, y, w, h, ignoreId = null) {
+            if (x < 0 || x + w > GRID_SIZE || y < 0 || y + h > GRID_SIZE) return true;
+            for (let d of devices) {
+                if (d.id === ignoreId) continue;
+                if (x < d.x + d.w + 1 && x + w + 1 > d.x && y < d.y + d.h + 1 && y + h + 1 > d.y) return true; 
+            }
+            return false;
+        }
+
+        function addDevice(type) {
+            const prof = PROFILES[type];
+            let placed = false;
+            let attempts = 0;
+            
+            while (!placed && attempts < 100) {
+                const x = Math.floor(Math.random() * (GRID_SIZE - prof.w + 1));
+                const y = Math.floor(Math.random() * (GRID_SIZE - prof.h + 1));
+
+                if (!checkOverlap(x, y, prof.w, prof.h)) {
+                    const startBattery = Math.floor(Math.random() * 30) + 10;
+                    
+                    devices.push({
+                        id: `dev-${deviceCounter++}`, type: type, profile: prof,
+                        x: x, y: y, w: prof.w, h: prof.h,
+                        battery: startBattery, requestedW: 0, allocatedW: 0,
+                        isUrgent: false, temp: 28.0, isThrottled: false // New AI Thermal fields
+                    });
+                    placed = true;
+                    addLog(`${prof.name} detected at [${x},${y}].`, 'info');
+                    renderGrid();
+                }
+                attempts++;
+            }
+            if (!placed) addLog(`Failed to place ${prof.name}. Pad full.`, 'warning');
+        }
+
+        function clearGrid() {
+            devices = [];
+            lastAiState = "optimal";
+            renderGrid();
+            addLog("Grid cleared.", 'info');
+            document.getElementById('sys-demand').innerText = "0.0 W";
+            document.getElementById('sys-allocated').innerText = "0.0 W";
+            updateAiStatus("Optimal", "optimal");
+        }
+
+        function toggleUrgent(id) {
+            const dev = devices.find(d => d.id === id);
+            if(dev) {
+                dev.isUrgent = !dev.isUrgent;
+                if(dev.isUrgent) addLog(`Manual Override: ${dev.profile.name} marked as URGENT priority.`, 'urgent');
+                else addLog(`${dev.profile.name} urgent priority removed.`, 'info');
+                renderGrid();
+            }
+        }
+
+        // --- DRAG AND DROP LOGIC ---
+        function allowDrop(ev) { ev.preventDefault(); gridElement.classList.add('drag-over'); }
+        function dragLeave(ev) { gridElement.classList.remove('drag-over'); }
+        
+        function drag(ev, id) {
+            ev.dataTransfer.setData("text", id);
+            const rect = ev.target.getBoundingClientRect();
+            ev.dataTransfer.setData("offsetX", ev.clientX - rect.left);
+            ev.dataTransfer.setData("offsetY", ev.clientY - rect.top);
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            gridElement.classList.remove('drag-over');
+            const id = ev.dataTransfer.getData("text");
+            const offsetX = parseFloat(ev.dataTransfer.getData("offsetX"));
+            const offsetY = parseFloat(ev.dataTransfer.getData("offsetY"));
+
+            const gridRect = gridElement.getBoundingClientRect();
+            const dropX = ev.clientX - gridRect.left - offsetX;
+            const dropY = ev.clientY - gridRect.top - offsetY;
+
+            const cellWidth = gridRect.width / GRID_SIZE;
+            const cellHeight = gridRect.height / GRID_SIZE;
+
+            // Calculate nearest grid cell
+            let newX = Math.round(dropX / cellWidth);
+            let newY = Math.round(dropY / cellHeight);
+
+            const d = devices.find(dev => dev.id === id);
+            if(d) {
+                if(!checkOverlap(newX, newY, d.profile.w, d.profile.h, d.id)) {
+                    d.x = newX; d.y = newY;
+                    addLog(`${d.profile.name} physically moved to [${newX}, ${newY}]`, 'info');
+                } else {
+                    addLog(`Move blocked: Collision or out of bounds.`, 'warning');
+                }
+                renderGrid();
+            }
+        }
+
+        function renderGrid() {
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) document.getElementById(`cell-${i}`).className = 'cell';
+            overlaysContainer.innerHTML = '';
+            miniList.innerHTML = '';
+
+            devices.forEach(d => {
+                // Color grid cells
+                for (let r = 0; r < d.h; r++) {
+                    for (let c = 0; c < d.w; c++) {
+                        const cellIdx = (d.y + r) * GRID_SIZE + (d.x + c);
+                        const cell = document.getElementById(`cell-${cellIdx}`);
+                        if (cell) cell.classList.add(d.profile.colorClass);
+                    }
+                }
+
+                // Make Overlay
+                const overlay = document.createElement('div');
+                overlay.className = `device-overlay ${d.isUrgent ? 'urgent-mode' : ''}`;
+                overlay.style.borderColor = d.profile.colorHex;
+                overlay.style.left = `${(d.x / GRID_SIZE) * 100}%`;
+                overlay.style.top = `${(d.y / GRID_SIZE) * 100}%`;
+                overlay.style.width = `${(d.w / GRID_SIZE) * 100}%`;
+                overlay.style.height = `${(d.h / GRID_SIZE) * 100}%`;
+                
+                // Make it draggable
+                overlay.setAttribute('draggable', 'true');
+                overlay.ondragstart = (e) => drag(e, d.id);
+
+                overlay.innerHTML = `
+                    <div class="overlay-name" style="color:${d.profile.colorHex}">${d.profile.name}</div>
+                    <div class="overlay-data" id="batt-txt-${d.id}">${Math.floor(d.battery)}%</div>
+                    <div class="overlay-power" id="pow-txt-${d.id}">${d.allocatedW.toFixed(1)}W</div>
+                    <div class="overlay-temp ${d.temp > 40 ? 'temp-hot' : ''}" id="temp-txt-${d.id}">🌡️ ${d.temp.toFixed(1)}°C</div>
+                `;
+                overlaysContainer.appendChild(overlay);
+
+                // Make Mini List Item
+                const mini = document.createElement('div');
+                mini.className = 'dev-mini-bar';
+                mini.innerHTML = `
+                    <div class="mini-name" style="color:${d.profile.colorHex}">${d.profile.name}</div>
+                    <div class="mini-track">
+                        <div class="mini-fill" id="mini-fill-${d.id}" style="width:${d.battery}%; background:${d.profile.colorHex}"></div>
+                    </div>
+                    <div class="mini-watts" id="mini-pow-${d.id}">${d.allocatedW.toFixed(1)}W</div>
+                    <button class="btn-urgent ${d.isUrgent ? 'active' : ''}" onclick="toggleUrgent('${d.id}')">⭐ Urgent</button>
+                `;
+                miniList.appendChild(mini);
+            });
+        }
+
+        function updateAiStatus(text, type) {
+            const badge = document.getElementById('ai-status');
+            badge.innerText = text;
+            badge.className = `status-badge status-${type}`;
+        }
+
+        // --- AI LOGIC ENGINE (1 tick per second) ---
+        setInterval(() => {
+            if (devices.length === 0) return;
+
+            let totalRequested = 0;
+            let totalAllocated = 0;
+            let hasUrgent = false;
+
+            // Phase 1: Determine Demand & Thermal State
+            devices.forEach(d => {
+                // Physics: Temp rises fast at high watts, cools down at low watts
+                if (d.allocatedW > 15) d.temp += 0.5;
+                else if (d.allocatedW > 5) d.temp += 0.1;
+                else d.temp -= 0.4;
+                
+                if (d.temp < 25) d.temp = 25; // Ambient
+                if (d.temp > 50) d.temp = 50; // Max
+
+                // Thermal AI Intervention
+                if (d.temp >= 45 && !d.isThrottled) {
+                    d.isThrottled = true;
+                    addLog(`⚠️ Thermal Limit (45°C) reached for ${d.profile.name}. AI throttling power to 5W to prevent damage.`, 'danger');
+                } else if (d.temp <= 35 && d.isThrottled) {
+                    d.isThrottled = false;
+                    addLog(`✅ ${d.profile.name} cooled down (35°C). Throttling removed.`, 'success');
+                }
+
+                // Base Battery Demand
+                if (d.battery >= 100) d.requestedW = 0;
+                else if (d.battery < 80) d.requestedW = d.profile.maxW;
+                else d.requestedW = d.profile.maxW * ((100 - d.battery) / 20); // Tapering
+
+                // Apply AI Throttling constraint
+                if (d.isThrottled) {
+                    d.requestedW = Math.min(d.requestedW, 5.0); 
+                }
+
+                if (d.isUrgent) hasUrgent = true;
+                totalRequested += d.requestedW;
+            });
+
+            // Phase 2: Power Budgeting Algorithm
+            let currentState = "optimal";
+            
+            if (totalRequested <= TOTAL_SYSTEM_POWER && !hasUrgent) {
+                // Normal operation
+                devices.forEach(d => { d.allocatedW = d.requestedW; });
+                currentState = "optimal";
+                updateAiStatus("Optimal (Sufficient Power)", "optimal");
+            } else {
+                // Overload or Urgent state
+                let powerLeft = TOTAL_SYSTEM_POWER;
+                
+                // Sub-phase A: Allocate to Urgent Devices FIRST
+                const urgentDevices = devices.filter(d => d.isUrgent);
+                if (urgentDevices.length > 0) {
+                    currentState = "urgent";
+                    updateAiStatus("Urgent Override Active", "urgent");
+                    urgentDevices.forEach(d => {
+                        let allocation = Math.min(d.requestedW, powerLeft);
+                        d.allocatedW = allocation;
+                        powerLeft -= allocation;
+                    });
+                }
+
+                // Sub-phase B: Distribute remaining to Normal Devices
+                const normalDevices = devices.filter(d => !d.isUrgent);
+                if (powerLeft > 0 && normalDevices.length > 0) {
+                    if (currentState !== "urgent") {
+                        currentState = "priority";
+                        updateAiStatus("RNN Priority Engine Active", "priority");
+                    }
+                    
+                    let totalPriorityScore = 0;
+                    normalDevices.forEach(d => {
+                        d.priorityScore = (100 - d.battery); 
+                        totalPriorityScore += d.priorityScore;
+                    });
+
+                    normalDevices.forEach(d => {
+                        // Proportional share of whatever power is left
+                        let share = (d.priorityScore / totalPriorityScore) * powerLeft;
+                        if (share > d.requestedW) share = d.requestedW; 
+                        d.allocatedW = share;
+                        // Note: For a strict physics sim we'd loop again to distribute remainder, 
+                        // but this proportional cut is perfect for visual explanation.
+                    });
+                } else {
+                    normalDevices.forEach(d => d.allocatedW = 0);
+                }
+            }
+
+            // Log state changes
+            if (currentState !== lastAiState) {
+                if (currentState === "priority") addLog(`Demand (${totalRequested.toFixed(1)}W) exceeds 30W pad limit! AI shifting power based on battery curves.`, 'warning');
+                else if (currentState === "optimal") addLog(`Demand normalized (${totalRequested.toFixed(1)}W). Resuming standard charging.`, 'success');
+                lastAiState = currentState;
+            }
+
+            // Phase 3: Update State & UI
+            devices.forEach(d => {
+                totalAllocated += d.allocatedW;
+                
+                // Charge Battery (Simulation speed)
+                if (d.allocatedW > 0) {
+                    const speed = d.profile.maxW <= 5 ? 0.08 : 0.03;
+                    d.battery += (d.allocatedW * speed);
+                    if (d.battery >= 100) {
+                        d.battery = 100;
+                        d.isUrgent = false; // Auto-clear urgent when full
+                        if(d.requestedW > 0) addLog(`${d.profile.name} fully charged. Power disconnected.`, 'success');
+                    }
+                }
+
+                // Update text without redrawing DOM elements to keep it smooth
+                const battTxt = document.getElementById(`batt-txt-${d.id}`);
+                const powTxt = document.getElementById(`pow-txt-${d.id}`);
+                const tempTxt = document.getElementById(`temp-txt-${d.id}`);
+                if (battTxt) battTxt.innerText = `${Math.floor(d.battery)}%`;
+                if (powTxt) powTxt.innerText = `${d.allocatedW.toFixed(1)}W`;
+                
+                if (tempTxt) {
+                    tempTxt.innerText = `🌡️ ${d.temp.toFixed(1)}°C`;
+                    if(d.temp > 40) tempTxt.className = "overlay-temp temp-hot";
+                    else tempTxt.className = "overlay-temp";
+                }
+
+                const miniFill = document.getElementById(`mini-fill-${d.id}`);
+                const miniPow = document.getElementById(`mini-pow-${d.id}`);
+                if (miniFill) miniFill.style.width = `${d.battery}%`;
+                if (miniPow) miniPow.innerText = `${d.allocatedW.toFixed(1)}W`;
+            });
+
+            document.getElementById('sys-demand').innerText = `${totalRequested.toFixed(1)} W`;
+            const allocElement = document.getElementById('sys-allocated');
+            allocElement.innerText = `${totalAllocated.toFixed(1)} W`;
+            if(totalAllocated > 29) allocElement.style.color = "var(--danger)";
+            else if (totalAllocated > 0) allocElement.style.color = "var(--power-color)";
+            else allocElement.style.color = "#64748b";
+
+        }, 1000);
+
+        initGrid();
+    </script>
+</body>
+</html>
